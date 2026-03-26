@@ -1,0 +1,81 @@
+stages:
+  - check
+  - deploy
+
+check_mr:
+  stage: check
+  image: alpine:3.20
+  script:
+    - echo "Merge request check passed"
+  only:
+    - merge_requests
+
+
+deploy:
+  stage: deploy
+  image: alpine:3.20
+
+  before_script:
+    - apk add --no-cache openssh-client git
+
+    - mkdir -p ~/.ssh
+    - echo "$SSH_PRIVATE_KEY" > ~/.ssh/id_rsa
+    - chmod 600 ~/.ssh/id_rsa
+    - ssh-keyscan -H $SERVER_HOST >> ~/.ssh/known_hosts
+
+    - |
+      : "${ADMIN_EMAIL:?ADMIN_EMAIL is required}"
+      : "${ADMIN_PASSWORD:?ADMIN_PASSWORD is required}"
+      : "${ADMIN_LOGIN:?ADMIN_LOGIN is required}"
+      : "${DB_HOST:?DB_HOST is required}"
+      : "${DB_PORT:?DB_PORT is required}"
+      : "${DB_NAME:?DB_NAME is required}"
+      : "${DB_USER:?DB_USER is required}"
+      : "${DB_PASSWORD:?DB_PASSWORD is required}"
+      : "${REDIS_HOST:?REDIS_HOST is required}"
+      : "${REDIS_PORT:?REDIS_PORT is required}"
+      : "${RANDOM_SECRET:?RANDOM_SECRET is required}"
+      : "${MINIO_ROOT_USER:?MINIO_ROOT_USER is required}"
+      : "${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD is required}"
+      : "${MINIO_ENDPOINT:?MINIO_ENDPOINT is required}"
+      : "${MINIO_BUCKET:?MINIO_BUCKET is required}"
+      : "${MINIO_SECURE:?MINIO_SECURE is required}"
+      : "${MINIO_PUBLIC_URL:?MINIO_PUBLIC_URL is required}"
+      : "${ML_URL:?ML_URL is required}"
+
+    - |
+      cat > .env <<EOF
+      ADMIN_EMAIL=${ADMIN_EMAIL}
+      ADMIN_PASSWORD=${ADMIN_PASSWORD}
+      ADMIN_LOGIN=${ADMIN_LOGIN}
+      DB_HOST=${DB_HOST}
+      DB_PORT=${DB_PORT}
+      DB_NAME=${DB_NAME}
+      DB_USER=${DB_USER}
+      DB_PASSWORD=${DB_PASSWORD}
+      REDIS_HOST=${REDIS_HOST}
+      REDIS_PORT=${REDIS_PORT}
+      RANDOM_SECRET=${RANDOM_SECRET}
+      MINIO_ROOT_USER=${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD=${MINIO_ROOT_PASSWORD}
+      MINIO_ENDPOINT=${MINIO_ENDPOINT}
+      MINIO_BUCKET=${MINIO_BUCKET}
+      MINIO_SECURE=${MINIO_SECURE}
+      MINIO_PUBLIC_URL=${MINIO_PUBLIC_URL}
+      ML_URL=${ML_URL}
+      EOF
+
+    - scp .env $SERVER_USER@$SERVER_HOST:$PROJECT_DIR/.env
+
+
+  script:
+    - |
+      ssh $SERVER_USER@$SERVER_HOST "
+        cd $PROJECT_DIR &&
+        git pull origin master &&
+        docker compose down &&
+        docker compose up -d --build
+      "
+
+  only:
+    - master
